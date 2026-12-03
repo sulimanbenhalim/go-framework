@@ -1052,6 +1052,8 @@ func sameness(value any) string {
 		return "T:" + v.UTC().Format(time.RFC3339Nano) + ";"
 	case date.Date:
 		return "D:" + v.String() + ";"
+	case string:
+		return "S:" + v
 	case []any, map[string]any:
 		raw, _ := json.Marshal(value, json.Deterministic(true))
 		return string(raw)

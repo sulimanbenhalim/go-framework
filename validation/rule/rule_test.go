@@ -386,6 +386,22 @@ func TestRules(t *testing.T) {
 			},
 		},
 		{
+			name: "distinct tells text from numbers and booleans in an untyped list",
+			rules: orderRules(func(o *order) []validation.FieldRules {
+				return []validation.FieldRules{rule.Field(&o.Anything, rule.Each(rule.Distinct))}
+			}),
+			data: map[string]any{"anything": []any{"1", 1.0, "true", true}},
+			want: map[string][]string{},
+		},
+		{
+			name: "contains tells a number or boolean from text in an untyped list",
+			rules: orderRules(func(o *order) []validation.FieldRules {
+				return []validation.FieldRules{rule.Field(&o.Anything, rule.Contains(1), rule.DoesntContain(true))}
+			}),
+			data: map[string]any{"anything": []any{"1", "true"}},
+			want: map[string][]string{"anything": {"The anything field is missing a required value."}},
+		},
+		{
 			name: "in checks every item of a list",
 			rules: orderRules(func(o *order) []validation.FieldRules {
 				return []validation.FieldRules{rule.Field(&o.Tags, rule.In("go", "rust"))}

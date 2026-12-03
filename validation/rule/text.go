@@ -384,6 +384,8 @@ func matchesScalar(f validation.Field, target scalarTarget, allowCheckbox bool) 
 					return false
 				}
 			}
+		} else if _, isText := stringValue(f.Value); isText && (target.isBool || target.rat != nil) {
+			return false
 		}
 		return f.String() == target.text
 	}
