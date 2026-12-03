@@ -222,7 +222,7 @@ func (a *App) pruneMigrations() (int, error) {
 		if all == nil {
 			return 0, fmt.Errorf("`%s` has no `All` list to empty", display)
 		}
-		if emptied, err = format.Source(slices.Concat(source[:all.Lbrace-parsed.FileStart+1], source[all.Rbrace-parsed.FileStart:])); err != nil {
+		if emptied, err = format.Source(withoutImports(slices.Concat(source[:all.Lbrace-parsed.FileStart+1], source[all.Rbrace-parsed.FileStart:]), qualifiers(all))); err != nil {
 			return 0, fmt.Errorf("`%s` can't be formatted: %w", display, err)
 		}
 	}
@@ -253,6 +253,57 @@ func (a *App) pruneMigrations() (int, error) {
 	}
 
 	return pruned, os.WriteFile(list, emptied, 0o644)
+}
+
+// qualifiers returns the names that qualify identifiers in node, such as
+// cache in cache.CreateTables.
+func qualifiers(node ast.Node) map[string]bool {
+	names := map[string]bool{}
+	ast.Inspect(node, func(n ast.Node) bool {
+		if selector, ok := n.(*ast.SelectorExpr); ok {
+			if name, ok := selector.X.(*ast.Ident); ok {
+				names[name.Name] = true
+			}
+		}
+
+		return true
+	})
+
+	return names
+}
+
+// withoutImports returns source without its imports of the packages that
+// names has and that it no longer uses.
+func withoutImports(source []byte, names map[string]bool) []byte {
+	parsed, err := parser.ParseFile(token.NewFileSet(), "", source, 0)
+	if err != nil {
+		return source
+	}
+	used := qualifiers(parsed)
+	for _, decl := range slices.Backward(parsed.Decls) {
+		decl, ok := decl.(*ast.GenDecl)
+		if !ok || decl.Tok != token.IMPORT {
+			continue
+		}
+		for _, spec := range slices.Backward(decl.Specs) {
+			spec := spec.(*ast.ImportSpec)
+			name, _ := strconv.Unquote(spec.Path.Value)
+			name = name[strings.LastIndex(name, "/")+1:]
+			if spec.Name != nil {
+				name = spec.Name.Name
+			}
+			if !names[name] || used[name] {
+				continue
+			}
+			from, to := spec.Pos(), spec.End()
+			if !decl.Lparen.IsValid() {
+				from, to = decl.Pos(), decl.End()
+			}
+			source = slices.Concat(source[:from-parsed.FileStart], source[to-parsed.FileStart:])
+		}
+	}
+
+	return source
 }
 
 type makeMigrationCommand struct {

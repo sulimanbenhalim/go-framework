@@ -478,6 +478,30 @@ func TestSchemaDumpPrunesTheMigrationsAndMigrateLoadsTheDump(t *testing.T) {
 	})
 }
 
+func TestPruningMigrationsDropsTheImportsOnlyAllUsed(t *testing.T) {
+	dir := t.TempDir()
+	migrations := filepath.Join(dir, "database", "migrations")
+	if err := os.MkdirAll(migrations, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	list := "package migrations\n\nimport (\n\t\"go.laravel.com/cache\"\n\t\"go.laravel.com/db\"\n\t\"go.laravel.com/queue\"\n)\n\nvar All = []db.Migration{\n\t{Name: \"0001_01_01_000001_create_cache_table\", Run: cache.CreateTables},\n\t{Name: \"0001_01_01_000002_create_jobs_table\", Run: queue.CreateTables},\n\t{Name: \"2026_11_10_120000_create_users_table\", Run: createUsersTable},\n}\n"
+	if err := os.WriteFile(filepath.Join(migrations, "migrations.go"), []byte(list), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(migrations, "2026_11_10_120000_create_users_table.go"), []byte("package migrations\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	app := migratingApp(t, dir, "sqlite::memory:", config.Local, nil)
+	if pruned, err := app.pruneMigrations(); err != nil || pruned != 1 {
+		t.Fatalf("pruneMigrations = %d, %v", pruned, err)
+	}
+	want := "package migrations\n\nimport (\n\t\"go.laravel.com/db\"\n)\n\nvar All = []db.Migration{}\n"
+	if got, _ := os.ReadFile(filepath.Join(migrations, "migrations.go")); string(got) != want {
+		t.Errorf("pruning left migrations.go as:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestMigrateLoadsTheEmbeddedOrGivenDump(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.Default()
