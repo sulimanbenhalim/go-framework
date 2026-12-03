@@ -370,14 +370,23 @@ func (k *workflowCancelCommand) Run(ctx context.Context, c *console.Console) err
 	case k.selection.status.Ended():
 		return console.Usagef("a run that has completed, failed, or been cancelled can't be cancelled")
 	default:
-		runs, err := workflows.Store().List(ctx, k.selection.filter())
-		if err != nil {
-			return err
+		filter := k.selection.filter()
+		statuses := []workflow.Status{filter.Status}
+		if filter.Status == "" {
+			statuses = []workflow.Status{workflow.Pending, workflow.Running, workflow.Waiting}
 		}
-		for _, run := range runs {
-			if !run.Status.Ended() {
-				ids = append(ids, run.ID)
+		var runs []workflow.RunRecord
+		for _, status := range statuses {
+			filter.Status = status
+			selected, err := workflows.Store().List(ctx, filter)
+			if err != nil {
+				return err
 			}
+			runs = append(runs, selected...)
+		}
+		slices.SortFunc(runs, func(a, b workflow.RunRecord) int { return strings.Compare(string(b.ID), string(a.ID)) })
+		for _, run := range runs[:min(len(runs), filter.Limit)] {
+			ids = append(ids, run.ID)
 		}
 		if len(ids) == 0 {
 			c.Info("No unfinished workflow runs found.")

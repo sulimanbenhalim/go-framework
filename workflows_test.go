@@ -769,6 +769,25 @@ func TestTheWorkflowCommandsListShowCancelRetryAndPruneRuns(t *testing.T) {
 	client.Command("workflow:list").AssertSuccessful().AssertErrorOutputContains("No workflow runs found.")
 }
 
+func TestWorkflowCancelFindsUnfinishedRunsBehindNewerFinishedOnes(t *testing.T) {
+	client := workflowClient(t, signupFlow{}, approvalFlow{})
+	ctx := client.Context()
+
+	waiting, err := workflow.Attribute("team", "8").Start(ctx, approvalFlow{Key: noteKey(t), Expense: 21})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		time.Sleep(2 * time.Millisecond)
+		if _, err := workflow.Attribute("team", "8").Start(ctx, signupFlow{Fail: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client.Command("workflow:cancel --attribute team=8 --limit 2 --force").AssertSuccessful().
+		AssertErrorOutputContains("Workflow run `" + string(waiting) + "` cancelled.")
+}
+
 func TestTheFakeRecordsStartsInPlaceOfRunningThem(t *testing.T) {
 	client := workflowClient(t, signupFlow{}, approvalFlow{})
 	ctx := client.Context()
