@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"go.laravel.com/console"
@@ -162,5 +163,24 @@ func TestAProgressGroupOffATerminalShowsEachEnd(t *testing.T) {
 
 	if stdout.Len() != 0 || stderr.String() != "Records imported.\nAssets skipped.\nReady.\n" {
 		t.Errorf("the group printed %q and %q", stdout.String(), stderr.String())
+	}
+}
+
+func TestAProgressGroupsDisplaysEndFromAnyGoroutineOffATerminal(t *testing.T) {
+	c, _, stderr := answering("")
+	group := c.ProgressGroup("Importing...")
+	var imports sync.WaitGroup
+	for range 4 {
+		file := group.Progress(1, "Importing a file...")
+		imports.Go(func() {
+			file.Advance(1)
+			file.Finish("File imported.")
+		})
+	}
+	imports.Wait()
+	group.Finish("Files imported.")
+
+	if want := strings.Repeat("File imported.\n", 4) + "Files imported.\n"; stderr.String() != want {
+		t.Errorf("the group printed %q, want %q", stderr.String(), want)
 	}
 }

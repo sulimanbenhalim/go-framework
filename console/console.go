@@ -30,6 +30,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"sync"
 	"sync/atomic"
 
 	"go.laravel.com/internal/terminal"
@@ -87,6 +88,7 @@ type Console struct {
 	lines *bufio.Reader
 	// board is the display that's redrawing in place, if any.
 	board atomic.Pointer[board]
+	mu    sync.Mutex
 	// answered reports whether a prompt was just answered on a terminal, so
 	// the next output starts after a blank line.
 	answered bool

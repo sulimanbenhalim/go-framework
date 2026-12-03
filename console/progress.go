@@ -482,6 +482,8 @@ func (b *board) clear(w *strings.Builder) {
 func (c *Console) above(write func()) {
 	b := c.board.Load()
 	if b == nil {
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		write()
 		return
 	}
